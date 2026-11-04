@@ -295,6 +295,7 @@
       seq.select();
     }
     selected = seq;
+    syncMap();
     loadInfo(seq);
     markSelected();
     renderHeader();
@@ -389,6 +390,21 @@
     setFocus(focus === cam ? null : cam);
   }
 
+  // ---------- map ----------
+
+  // The engine shows the map only when the clip's event.json has a location (Sentry and Saved
+  // events usually do, driving clips never). Without one the map and the info panel next to it
+  // are empty, so the grid drops both (data-nomap) and the cameras get the space. data-pillars
+  // says whether the clip has the pillar cameras that take that space on newer cars. Attributes,
+  // because setLayout() resets the class list.
+  function syncMap() {
+    const holder = document.querySelector('.videoholder');
+    const map = document.getElementById('sentrymap');
+    if (!holder || !map) return;
+    holder.toggleAttribute('data-nomap', map.style.visibility !== 'inherit');
+    holder.toggleAttribute('data-pillars', camerasPresent().some(c => c.includes('pillar')));
+  }
+
   // ---------- layout menu and full screen ----------
 
   async function chooseLayout() {
@@ -422,6 +438,7 @@
     latest = newest || null;
     // the engine has already selected the newest clip
     selected = window.currentsequence || latest;
+    syncMap();
     if (selected) loadInfo(selected);
     renderLibrary();
     renderHeader();
@@ -440,6 +457,9 @@
   function start() {
     const holder = document.querySelector('.videoholder');
     if (holder) holder.addEventListener('click', onVideoTap);
+    const map = document.getElementById('sentrymap');
+    if (map) new MutationObserver(syncMap).observe(map, { attributes: true, attributeFilter: ['style'] });
+    syncMap();
     const b = document.getElementById('clipback');
     if (b) b.addEventListener('click', back);
     const l = document.getElementById('cliplayout');

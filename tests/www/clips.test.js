@@ -145,6 +145,84 @@ test('focus mode enlarges the camera in the pillar layout too', async t => {
   assert.equal(await page.evaluate(() => document.querySelector('.videoholder').style.gridTemplateRows), '');
 });
 
+const holderAreas = page => page.evaluate(() => getComputedStyle(document.querySelector('.videoholder')).gridTemplateAreas);
+const noMap = page => page.waitForFunction(() => document.querySelector('.videoholder').hasAttribute('data-nomap'));
+
+test('a clip without a location drops the empty map and info boxes for a 2×2 camera grid', async t => {
+  const { page } = await openClips(t);
+  await card(page, 'RecentClips/2026-10-22').click();
+  await noMap(page);
+  assert.equal(await page.locator('.videoholder .mapview').isVisible(), false);
+  assert.equal(await page.locator('.videoholder .infoview').isVisible(), false);
+  assert.equal(await holderAreas(page), '"frontview backview" "rightrepeaterview leftrepeaterview"');
+  const box = id => page.locator('#' + id).boundingBox();
+  const [front, back, right] = [await box('frontview'), await box('backview'), await box('rightrepeaterview')];
+  assert.equal(front.y, back.y, 'front and rear side by side');
+  assert.ok(right.y > front.y, 'side cameras below');
+  // the absent pillar cameras mustn't add empty tracks to the grid
+  const tracks = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector('.videoholder'));
+    return [cs.gridTemplateColumns.split(' ').length, cs.gridTemplateRows.split(' ').length];
+  });
+  assert.deepEqual(tracks, [2, 2]);
+  assert.equal(await page.locator('#leftpillarview').isVisible(), false);
+});
+
+test('a six-camera car’s clip without a location puts the pillar cameras where the map was', async t => {
+  const pillars = ['2026-10-22/2026-10-22_08-00-00-front.mp4', '2026-10-22/2026-10-22_08-00-00-back.mp4',
+    '2026-10-22/2026-10-22_08-00-00-left_pillar.mp4', '2026-10-22/2026-10-22_08-00-00-right_pillar.mp4']
+    .map(f => 'RecentClips/' + f).join('\n') + '\n';
+  const { page } = await openClips(t, { videolist: pillars });
+  await card(page, 'RecentClips/2026-10-22').click();
+  await noMap(page);
+  assert.equal(await holderAreas(page), '"leftpillarview frontview rightpillarview" "rightrepeaterview backview leftrepeaterview"');
+  assert.ok(await page.evaluate(() => document.querySelector('.videoholder').hasAttribute('data-pillars')));
+  // the stacked layouts (phones start on 4) put the pillars in the row the map used
+  for (const [layout, row] of [[4, '"leftpillarview leftpillarview rightpillarview rightpillarview"'], [5, '"rightpillarview rightpillarview leftpillarview leftpillarview"']]) {
+    await page.evaluate(n => setLayout(n), layout);
+    assert.ok((await holderAreas(page)).endsWith(row), 'layout ' + layout);
+    for (const id of ['leftpillarview', 'rightpillarview']) {
+      assert.ok((await page.locator('#' + id).boundingBox()).width > 50, id + ' has room in layout ' + layout);
+    }
+  }
+});
+
+test('an event with a location keeps its map; one without gets the camera grid', async t => {
+  const { page } = await openClips(t);
+  await card(page, 'SentryClips/2026-10-21_09-12-03').click();
+  await page.waitForFunction(() => document.getElementById('sentrymap').style.visibility === 'inherit');
+  await page.waitForFunction(() => !document.querySelector('.videoholder').hasAttribute('data-nomap'));
+  assert.equal(await page.locator('.videoholder .mapview').isVisible(), true);
+  assert.equal(await holderAreas(page), '"mapview frontview infoview" "rightrepeaterview backview leftrepeaterview"');
+  await card(page, 'SentryClips/2026-10-22_18-40-44').click();   // its event.json has no est_lat/est_lon
+  await noMap(page);
+  assert.equal(await page.locator('.videoholder .mapview').isVisible(), false);
+});
+
+test('the camera grid follows the chosen layout, and survives switching layouts', async t => {
+  const { page } = await openClips(t);
+  await card(page, 'RecentClips/2026-10-22').click();
+  await noMap(page);
+  await page.locator('#cliplayout').click();
+  await page.locator('.filesdialog .sheetaction[data-layout="1"]').click();
+  assert.equal(await holderAreas(page), '"frontview backview" "leftrepeaterview rightrepeaterview"');
+  assert.ok(await page.evaluate(() => document.querySelector('.videoholder').hasAttribute('data-nomap')));
+  // tapping a camera still enlarges it, and tapping again returns to the grid
+  await page.locator('#frontview').click({ force: true });
+  assert.ok(await page.evaluate(() => document.querySelector('.videoholder').classList.contains('focus')));
+  await page.locator('#frontview').click({ force: true });
+  assert.equal(await holderAreas(page), '"frontview backview" "leftrepeaterview rightrepeaterview"');
+});
+
+test('on a phone, the stacked layout loses its empty map row', async t => {
+  const { page } = await openClips(t, { viewport: PHONE });
+  await card(page, 'RecentClips/2026-10-22').click();
+  await noMap(page);
+  assert.equal(await page.evaluate(() => currentLayout), 4);
+  assert.equal(await holderAreas(page), '". frontview frontview ." "leftrepeaterview leftrepeaterview rightrepeaterview rightrepeaterview" ". backview backview ."');
+  assert.equal(await page.locator('.videoholder .mapview').isVisible(), false);
+});
+
 test('the clock uses the video’s own position, not the padded timeline', async t => {
   const { page } = await openClips(t);
   await card(page, 'SentryClips/2026-10-21_09-12-03').click();

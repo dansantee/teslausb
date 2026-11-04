@@ -1016,6 +1016,100 @@ body.has-subnav {
   font-size: 13px;
 }
 
+/* clips without a location (data-nomap, set by clips.js): no map or info panel, so the cameras
+   fill the player - a 2x2 grid in the three-column layouts (the pillar cameras, absent on older
+   cars, would otherwise add empty grid tracks), and the stacked layouts lose their map row.
+   Clips with pillar cameras (data-pillars) put them where the map and info panel were. */
+.videoholder[data-nomap] .mapview,
+.videoholder[data-nomap] .infoview,
+.videoholder[data-nomap]:not([data-pillars]) :is(.leftpillarview, .rightpillarview) {
+  display: none;
+}
+
+.videoholder[data-nomap][data-pillars].layout1 {
+  grid-template-areas:
+    "leftrepeaterview frontview rightrepeaterview"
+    "leftpillarview backview rightpillarview";
+}
+
+.videoholder[data-nomap][data-pillars].layout2 {
+  grid-template-areas:
+    "leftpillarview frontview rightpillarview"
+    "leftrepeaterview backview rightrepeaterview";
+}
+
+.videoholder[data-nomap][data-pillars].layout3 {
+  grid-template-areas:
+    "leftpillarview frontview rightpillarview"
+    "rightrepeaterview backview leftrepeaterview";
+}
+
+.videoholder[data-nomap]:not([data-pillars]):is(.layout1, .layout2) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    "frontview backview"
+    "leftrepeaterview rightrepeaterview";
+}
+
+.videoholder[data-nomap]:not([data-pillars]).layout3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    "frontview backview"
+    "rightrepeaterview leftrepeaterview";
+}
+
+.videoholder[data-nomap].layout4 {
+  grid-template-areas:
+    ". frontview frontview ."
+    "leftrepeaterview leftrepeaterview rightrepeaterview rightrepeaterview"
+    ". backview backview .";
+}
+
+.videoholder[data-nomap].layout5 {
+  grid-template-areas:
+    ". frontview frontview ."
+    "rightrepeaterview rightrepeaterview leftrepeaterview leftrepeaterview"
+    ". backview backview .";
+}
+
+.videoholder[data-nomap][data-pillars].layout4 {
+  grid-template-areas:
+    ". frontview frontview ."
+    "leftrepeaterview leftrepeaterview rightrepeaterview rightrepeaterview"
+    ". backview backview ."
+    "leftpillarview leftpillarview rightpillarview rightpillarview";
+}
+
+.videoholder[data-nomap][data-pillars].layout5 {
+  grid-template-areas:
+    ". frontview frontview ."
+    "rightrepeaterview rightrepeaterview leftrepeaterview leftrepeaterview"
+    ". backview backview ."
+    "rightpillarview rightpillarview leftpillarview leftpillarview";
+}
+
+.videoholder[data-nomap].layout6 {
+  grid-template-areas:
+    ". frontview ."
+    "rightpillarview . leftpillarview"
+    "rightrepeaterview backview leftrepeaterview";
+}
+
+/* on wide screens the player has a fixed height: size the 2x2 grid by height so both rows fit */
+@media screen and (min-width: 825px) {
+  .videoholder[data-nomap]:not([data-pillars]):is(.layout1, .layout2, .layout3) {
+    grid-template-columns: auto auto;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    justify-content: center;
+  }
+
+  .videoholder[data-nomap]:not([data-pillars]):is(.layout1, .layout2, .layout3) .videogriditem {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+  }
+}
+
 .videoholder.focus .mapview,
 .videoholder.focus .infoview,
 .videoholder.focus [data-focushide] {
