@@ -227,18 +227,14 @@ function get_common_scripts () {
   ln -sf /root/bin/mountimage /sbin/mount.teslausb
 }
 
-# If only the dwc2 module is loaded at boot then the Pi will present
-# itself as a non-responsive USB device until a gadget is created.
-# When connected to a Windows host, this will show as a device with
-# vendor ID 0 (which is invalid), and Windows might pop up an error
-# message saying "USB device not recognized", while a connected Linux
-# host will log messages like "device descriptor read/64, error -110"
-# to the kernel log, and 'lsusb' might hang for over a minute or until
-# a gadget is created.
-# To work around this, make sure the g_ether module is loaded along
-# with dwc2. The archiveloop script will then unload the g_ether
-# module (the attached host will see no device at all at this point)
-# before creating the mass storage gadget.
+# Load only the dwc2 module at boot. Upstream also loads g_ether, so that a
+# host sees a network device instead of a non-responsive one until the
+# mass storage gadget is created (Windows can otherwise briefly show "USB
+# device not recognized"); archiveloop then unloads g_ether. But a 2021
+# Model 3 couldn't handle that swap: right after the network device went
+# away, the drive's high-speed handshake failed, the car kept resetting the
+# port and then stopped trying, showing a red X. With dwc2 only, it picked
+# up the drive on every boot (2026-10-24 to 11-04, 28 of 28).
 function fix_cmdline_txt_modules_load () {
   if [ ! -f "$CMDLINE_PATH" ]
   then
@@ -252,7 +248,7 @@ function fix_cmdline_txt_modules_load () {
   if [[ "$curparam" == "" ]]
   then
     curparam="\$"
-  elif [[ "$curparam" == *"dwc2"* ]] && [[ "$curparam" == *"g_ether"* ]]
+  elif [[ "$curparam" == " modules-load=dwc2" ]]
   then
     setup_progress "cmdline.txt is up to date"
     return
@@ -261,7 +257,7 @@ function fix_cmdline_txt_modules_load () {
   # replace the current parameter
   setup_progress "Updated cmdline.txt from:"
   setup_progress "$(cat "$CMDLINE_PATH")"
-  sed -i "s/${curparam}/ modules-load=dwc2,g_ether/" "$CMDLINE_PATH"
+  sed -i "s/${curparam}/ modules-load=dwc2/" "$CMDLINE_PATH"
   setup_progress "to:"
   setup_progress "$(cat "$CMDLINE_PATH")"
 }

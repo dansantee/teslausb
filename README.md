@@ -2,7 +2,7 @@
 
 ## This fork
 
-A personal fork of [marcone/teslausb](https://github.com/marcone/teslausb) with a redesigned web UI. Setup installs this fork by default (`REPO` defaults to `dansantee`), turns off Wi-Fi power saving and disables ModemManager. To install it:
+A personal fork of [marcone/teslausb](https://github.com/marcone/teslausb) with a redesigned web UI. Setup installs this fork by default (`REPO` defaults to `dansantee`), turns off Wi-Fi power saving and disables ModemManager. It also loads only `dwc2` at boot, without upstream's temporary `g_ether` network device, because a 2021 Model 3 wouldn't pick up the drive after that swap, and it stops sshd marking its traffic as background priority, which some Wi-Fi access points starve. To install it:
 
 1. Flash Raspberry Pi OS Lite (32-bit, Bookworm) with Raspberry Pi Imager, setting the hostname, Wi-Fi (tick "hidden" for a hidden network), user and SSH in its OS customization.
 2. Copy your filled-in [teslausb_setup_variables.conf](pi-gen-sources/00-teslausb-tweaks/files/teslausb_setup_variables.conf.sample) to the card's boot partition.

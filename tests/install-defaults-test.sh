@@ -55,7 +55,28 @@ powersave=$(grep -n 'wifi.powersave = 2' setup/pi/setup-teslausb | cut -d: -f1)
 check "the Wi-Fi write comes after subcommand dispatch" "yes" "$([ -n "$dispatch" ] && [ -n "$powersave" ] && [ "$powersave" -gt "$dispatch" ] && echo yes || echo "no ($powersave vs $dispatch)")"
 check "setup masks ModemManager" "1" "$(grep -c '^systemctl mask ModemManager' setup/pi/make-root-fs-readonly.sh)"
 
-for f in "$install" setup/pi/setup-teslausb setup/pi/envsetup.sh setup/pi/make-root-fs-readonly.sh pi-gen-sources/00-teslausb-tweaks/files/rc.local
+# The boot command line loads dwc2 only, not g_ether: a 2021 Model 3 failed to pick up the drive
+# after the Pi swapped from the g_ether network device to it. Runs the real function on samples.
+eval "$(sed -n '/^function fix_cmdline_txt_modules_load/,/^}/p' setup/pi/setup-teslausb)"
+function setup_progress () { :; }
+CMDLINE_PATH=$(mktemp)
+trap 'rm -f "$CMDLINE_PATH"' EXIT
+function cmdline_after () {
+  printf '%s\n' "$1" > "$CMDLINE_PATH"
+  fix_cmdline_txt_modules_load
+  cat "$CMDLINE_PATH"
+}
+check "g_ether is removed from an upstream-style command line" "root=X rootwait modules-load=dwc2 fsck.mode=auto ro" \
+  "$(cmdline_after 'root=X rootwait modules-load=dwc2,g_ether fsck.mode=auto ro')"
+check "dwc2 is added when nothing is loaded" "root=X rootwait ro modules-load=dwc2" "$(cmdline_after 'root=X rootwait ro')"
+check "a command line that only loads dwc2 is left alone" "root=X modules-load=dwc2 ro" "$(cmdline_after 'root=X modules-load=dwc2 ro')"
+
+# SSH marks its packets like other traffic, so access points that starve Wi-Fi's background queue
+# don't stall logins
+check "setup turns off sshd's background-priority marking" "1" \
+  "$(grep -c '^  echo "IPQoS none" > /etc/ssh/sshd_config.d/teslausb-ipqos.conf$' setup/pi/configure-ssh.sh)"
+
+for f in "$install" setup/pi/setup-teslausb setup/pi/configure-ssh.sh setup/pi/envsetup.sh setup/pi/make-root-fs-readonly.sh pi-gen-sources/00-teslausb-tweaks/files/rc.local
 do
   check "$f parses" "0" "$(bash -n "$f" > /dev/null 2>&1; echo $?)"
 done
