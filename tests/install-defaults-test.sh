@@ -55,6 +55,25 @@ powersave=$(grep -n 'wifi.powersave = 2' setup/pi/setup-teslausb | cut -d: -f1)
 check "the Wi-Fi write comes after subcommand dispatch" "yes" "$([ -n "$dispatch" ] && [ -n "$powersave" ] && [ "$powersave" -gt "$dispatch" ] && echo yes || echo "no ($powersave vs $dispatch)")"
 check "setup masks ModemManager" "1" "$(grep -c '^systemctl mask ModemManager' setup/pi/make-root-fs-readonly.sh)"
 
+# install.sh turns Wi-Fi power saving off itself, before its first reboot, so SSH is usable
+# while setup runs. Runs the real function against a temp dir and a fake iw.
+# Anchored to the start of the resize logic (rootpart=), since the shrink path can reboot through
+# debian-resizefs.sh before install.sh's own `reboot` line.
+check "install.sh turns Wi-Fi power saving off before any resize or reboot" "yes" \
+  "$(call=$(grep -n '^disable_wifi_powersave$' "$install" | cut -d: -f1); start=$(grep -n '^rootpart=' "$install" | head -1 | cut -d: -f1); [ -n "$call" ] && [ -n "$start" ] && [ "$call" -lt "$start" ] && echo yes || echo "no ($call vs $start)")"
+eval "$(sed -n '/^function disable_wifi_powersave/,/^}/p' "$install")"
+ps_dir=$(mktemp -d)
+mkdir "$ps_dir/conf.d" "$ps_dir/bin"
+printf '#!/bin/bash\necho "$*" > "%s/iw-args"\n' "$ps_dir" > "$ps_dir/bin/iw"
+chmod +x "$ps_dir/bin/iw"
+(NM_CONF_DIR="$ps_dir/conf.d" PATH="$ps_dir/bin:$PATH" disable_wifi_powersave)
+check "install.sh writes the same drop-in as setup" "$(printf '[connection]\nwifi.powersave = 2')" "$(cat "$ps_dir/conf.d/99-wifi-powersave-off.conf" 2> /dev/null)"
+check "install.sh tells iw to stop power saving" "dev wlan0 set power_save off" "$(cat "$ps_dir/iw-args" 2> /dev/null)"
+printf '#!/bin/bash\nexit 1\n' > "$ps_dir/bin/iw"
+check "a failing iw and a missing NetworkManager don't stop install.sh" "0" \
+  "$(set -e; NM_CONF_DIR="$ps_dir/none" PATH="$ps_dir/bin:$PATH" disable_wifi_powersave; echo $?)"
+rm -rf "$ps_dir"
+
 # The boot command line loads dwc2 only, not g_ether: a 2021 Model 3 failed to pick up the drive
 # after the Pi swapped from the g_ether network device to it. Runs the real function on samples.
 eval "$(sed -n '/^function fix_cmdline_txt_modules_load/,/^}/p' setup/pi/setup-teslausb)"

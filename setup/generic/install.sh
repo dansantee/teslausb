@@ -50,6 +50,22 @@ function flash_rapidly {
   done
 }
 
+# A fresh Raspberry Pi OS image has Wi-Fi power saving on, which makes interactive SSH crawl
+# until setup-teslausb turns it off. Turn it off now (iw) and keep it off through the reboots
+# below (the same NetworkManager drop-in setup-teslausb writes). Neither step is fatal.
+function disable_wifi_powersave {
+  local dir=${NM_CONF_DIR:-/etc/NetworkManager/conf.d}
+  if [ -d "$dir" ]
+  then
+    printf '[connection]\nwifi.powersave = 2\n' > "$dir/99-wifi-powersave-off.conf" || true
+  fi
+  if command -v iw > /dev/null
+  then
+    iw dev wlan0 set power_save off 2> /dev/null || true
+  fi
+}
+disable_wifi_powersave
+
 rootpart=$(findmnt -n -o SOURCE /)
 rootname=$(lsblk -no pkname "${rootpart}")
 rootdev="/dev/${rootname}"
