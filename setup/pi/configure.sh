@@ -818,7 +818,7 @@ cat << EOF > /lib/systemd/system/teslausb.service
 [Unit]
 Description=TeslaUSB archiveloop service
 DefaultDependencies=no
-After=mutable.mount backingfiles.mount
+After=mutable.mount backingfiles.mount tmp.mount systemd-tmpfiles-setup.service
 
 [Service]
 Type=simple

@@ -95,6 +95,16 @@ check "a command line that only loads dwc2 is left alone" "root=X modules-load=d
 check "setup turns off sshd's background-priority marking" "1" \
   "$(grep -c '^  echo "IPQoS none" > /etc/ssh/sshd_config.d/teslausb-ipqos.conf$' setup/pi/configure-ssh.sh)"
 
+# archiveloop sources envsetup.sh, whose config check writes and runs /tmp/checksetupconf. The
+# unit has DefaultDependencies=no, so without an explicit order it can start before /tmp is mounted
+# or while systemd-tmpfiles-setup empties /tmp at boot (Debian's tmp.conf has "D /tmp"); either way
+# the file vanishes and archiveloop exits once with "Error in ...conf" (seen on the Pi 2026-11-29).
+teslausb_unit=$(sed -n '/^cat << EOF > \/lib\/systemd\/system\/teslausb.service$/,/^EOF$/p' setup/pi/configure.sh)
+check "the archiveloop service starts after /tmp is mounted" "1" \
+  "$(grep -cE '^After=(.* )?tmp\.mount( |$)' <<< "$teslausb_unit")"
+check "the archiveloop service starts after the boot-time /tmp cleanup" "1" \
+  "$(grep -cE '^After=(.* )?systemd-tmpfiles-setup\.service( |$)' <<< "$teslausb_unit")"
+
 for f in "$install" setup/pi/setup-teslausb setup/pi/configure-ssh.sh setup/pi/envsetup.sh setup/pi/make-root-fs-readonly.sh pi-gen-sources/00-teslausb-tweaks/files/rc.local
 do
   check "$f parses" "0" "$(bash -n "$f" > /dev/null 2>&1; echo $?)"
